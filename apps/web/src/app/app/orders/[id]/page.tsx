@@ -1,9 +1,10 @@
 import { Crumbs, PageHeader, Stat, Section } from '@/components/PageKit';
 
-export default function OrderDetail({ params }: { params: { id: string } }) {
+export default async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   return (
     <div className="p-8">
-      <Crumbs items={[{ label: 'Orders', href: '/app/orders' }, { label: params.id }]} />
+      <Crumbs items={[{ label: 'Orders', href: '/app/orders' }, { label: id }]} />
       <PageHeader title="Order detail" />
       <div className="grid md:grid-cols-4 gap-4 mb-6">
         <Stat label="Status" value="WORKING" tone="brand" />

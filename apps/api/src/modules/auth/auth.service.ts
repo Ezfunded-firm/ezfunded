@@ -4,6 +4,7 @@ import * as bcrypt from 'bcrypt';
 import Redis from 'ioredis';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS } from '../redis/redis.module';
+import { parseDuration } from '../../common/duration';
 
 export type JwtPayload = { sub: string; email: string };
 
@@ -15,28 +16,32 @@ export class AuthService {
     @Inject(REDIS) private redis: Redis,
   ) {}
 
-  private accessTtl = Number(process.env.JWT_ACCESS_TTL ?? 900);
-  private refreshTtl = Number(process.env.JWT_REFRESH_TTL ?? 60 * 60 * 24 * 30);
+  private accessTtl = parseDuration(process.env.JWT_ACCESS_TTL, 900);
+  private refreshTtl = parseDuration(process.env.JWT_REFRESH_TTL, 60 * 60 * 24 * 30);
 
   async issueTokens(userId: string, email: string, ctx: { ip?: string; ua?: string } = {}) {
     const payload: JwtPayload = { sub: userId, email };
 
     const accessToken = await this.jwt.signAsync(payload, {
       secret: process.env.JWT_ACCESS_SECRET!,
-      expiresIn: this.accessTtl,
+      expiresIn: this.accessTtl.jwt,
     });
     const refreshToken = await this.jwt.signAsync(payload, {
       secret: process.env.JWT_REFRESH_SECRET!,
-      expiresIn: this.refreshTtl,
+      expiresIn: this.refreshTtl.jwt,
     });
 
     const refreshHash = await bcrypt.hash(refreshToken, 10);
-    const expiresAt = new Date(Date.now() + this.refreshTtl * 1000);
+    const expiresAt = new Date(Date.now() + this.refreshTtl.ms);
     await this.prisma.session.create({
       data: { userId, refreshHash, ip: ctx.ip, userAgent: ctx.ua, expiresAt },
     });
 
-    return { accessToken, refreshToken, accessTtl: this.accessTtl, refreshTtl: this.refreshTtl };
+    return {
+      accessToken, refreshToken,
+      accessTtl: Math.floor(this.accessTtl.ms / 1000),
+      refreshTtl: Math.floor(this.refreshTtl.ms / 1000),
+    };
   }
 
   async refresh(refreshToken: string) {

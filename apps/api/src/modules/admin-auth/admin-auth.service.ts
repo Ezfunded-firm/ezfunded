@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
+import { parseDuration } from '../../common/duration';
 
 export type AdminPayload = { sub: string; email: string; perms: string[] };
 
@@ -9,8 +10,8 @@ export type AdminPayload = { sub: string; email: string; perms: string[] };
 export class AdminAuthService {
   constructor(private prisma: PrismaService, private jwt: JwtService) {}
 
-  private accessTtl = Number(process.env.ADMIN_ACCESS_TTL ?? 900);
-  private refreshTtl = Number(process.env.ADMIN_REFRESH_TTL ?? 60 * 60 * 24);
+  private accessTtl = parseDuration(process.env.ADMIN_ACCESS_TTL, 900);
+  private refreshTtl = parseDuration(process.env.ADMIN_REFRESH_TTL, 60 * 60 * 24);
 
   async findActiveByEmail(email: string) {
     return this.prisma.adminUser.findFirst({
@@ -21,13 +22,17 @@ export class AdminAuthService {
 
   async issueTokens(adminId: string, email: string, permissions: string[], ctx: { ip?: string; ua?: string } = {}) {
     const payload: AdminPayload = { sub: adminId, email, perms: permissions };
-    const accessToken = await this.jwt.signAsync(payload, { secret: process.env.ADMIN_JWT_SECRET!, expiresIn: this.accessTtl });
-    const refreshToken = await this.jwt.signAsync(payload, { secret: process.env.ADMIN_REFRESH_SECRET!, expiresIn: this.refreshTtl });
+    const accessToken = await this.jwt.signAsync(payload, { secret: process.env.ADMIN_JWT_SECRET!, expiresIn: this.accessTtl.jwt });
+    const refreshToken = await this.jwt.signAsync(payload, { secret: process.env.ADMIN_REFRESH_SECRET!, expiresIn: this.refreshTtl.jwt });
     const refreshHash = await bcrypt.hash(refreshToken, 10);
     await this.prisma.adminSession.create({
-      data: { adminId, refreshHash, ip: ctx.ip, userAgent: ctx.ua, expiresAt: new Date(Date.now() + this.refreshTtl * 1000) },
+      data: { adminId, refreshHash, ip: ctx.ip, userAgent: ctx.ua, expiresAt: new Date(Date.now() + this.refreshTtl.ms) },
     });
-    return { accessToken, refreshToken, accessTtl: this.accessTtl, refreshTtl: this.refreshTtl };
+    return {
+      accessToken, refreshToken,
+      accessTtl: Math.floor(this.accessTtl.ms / 1000),
+      refreshTtl: Math.floor(this.refreshTtl.ms / 1000),
+    };
   }
 
   async refresh(rt: string) {
