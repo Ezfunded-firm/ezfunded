@@ -17,4 +17,10 @@ export class AdminStockMasterController {
 
   @Post('sync') @Audit('stock-master.sync') @RequirePermissions(PERMISSIONS.INSTRUMENTS_WRITE)
   sync() { return this.sm.sync(); }
+
+  @Post('seed-indices') @Audit('stock-master.seed-indices') @RequirePermissions(PERMISSIONS.INSTRUMENTS_WRITE)
+  async seedIndices() { await this.sm.seedIndices(); return { ok: true }; }
+
+  @Post('apply-default-whitelist') @Audit('stock-master.apply-default-whitelist') @RequirePermissions(PERMISSIONS.INSTRUMENTS_WRITE)
+  applyDefaultWhitelist() { return this.sm.applyDefaultWhitelist(); }
 }

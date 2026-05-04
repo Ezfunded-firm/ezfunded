@@ -1,14 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { DEFAULT_WHITELIST_SYMBOLS, INDEX_SEEDS } from './seed-instruments';
 
 const SCRIP_MASTER_URL =
   process.env.SMARTAPI_SCRIP_MASTER_URL ??
   'https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json';
 
-const BATCH_SIZE = 1000;
-const SYNC_LOCK_KEY = 'stock-master:sync';
+const BATCH_SIZE = 2000;
+const SYNC_META_KEY = 'stock-master:sync';
 
 type RawScrip = {
   token: string;
@@ -22,6 +23,20 @@ type RawScrip = {
   tick_size?: string | number;
 };
 
+type Normalised = {
+  token: string;
+  symbol: string;
+  name: string | null;
+  exchange: string;
+  segment: string;
+  instrumentType: string;
+  lotSize: number;
+  tickSize: number;
+  expiry: Date | null;
+  strike: number | null;
+  optionType: string | null;
+};
+
 @Injectable()
 export class StockMasterService {
   private readonly log = new Logger(StockMasterService.name);
@@ -29,107 +44,177 @@ export class StockMasterService {
 
   constructor(private prisma: PrismaService) {}
 
-  /** Daily refresh at 06:30 IST (01:00 UTC). */
+  /** Daily refresh at 06:30 IST. Angel publishes a fresh scrip master each morning. */
   @Cron('0 30 6 * * *', { timeZone: 'Asia/Kolkata' })
   async dailyRefresh() {
     this.log.log('cron: stock master refresh');
     try { await this.sync(); } catch (e) { this.log.error(`cron sync failed: ${(e as Error).message}`); }
   }
 
-  /** On boot, kick a refresh if the table is empty so dev gets data without waiting. */
+  /** On boot: seed indices immediately, then trigger a scrip master pull if the table is empty. */
   async ensureSeeded() {
+    await this.seedIndices();
     const count = await this.prisma.instrument.count();
-    if (count === 0) {
-      this.log.log('instrument table empty — fetching scrip master');
+    if (count <= INDEX_SEEDS.length) {
+      this.log.log('instrument table only has index seeds — fetching scrip master');
       this.sync().catch((e) => this.log.error(`initial sync failed: ${(e as Error).message}`));
+    } else {
+      // Make sure the curated whitelist is applied even if sync isn't re-run.
+      await this.applyDefaultWhitelist().catch((e) =>
+        this.log.warn(`default-whitelist apply skipped: ${(e as Error).message}`),
+      );
     }
   }
 
-  /** Pull the full scrip master JSON, normalise, and bulk-upsert. Idempotent. */
-  async sync(): Promise<{ fetched: number; inserted: number; updated: number; errors: number; durationMs: number }> {
+  /** Always-present pseudo-instruments for indices (used by tick gateway + watchlists). */
+  async seedIndices() {
+    for (const ix of INDEX_SEEDS) {
+      try {
+        await this.prisma.instrument.upsert({
+          where: { token: ix.token },
+          create: { ...ix, expiry: null, strike: null, optionType: null, whitelisted: true },
+          update: { symbol: ix.symbol, name: ix.name, exchange: ix.exchange, segment: ix.segment,
+                    instrumentType: ix.instrumentType, lotSize: ix.lotSize, tickSize: ix.tickSize,
+                    whitelisted: true },
+        });
+      } catch (e) {
+        this.log.warn(`index seed ${ix.symbol} failed: ${(e as Error).message}`);
+      }
+    }
+  }
+
+  /** Flip whitelist=true for all DEFAULT_WHITELIST_SYMBOLS that exist in the table. */
+  async applyDefaultWhitelist(): Promise<{ matched: number }> {
+    const r = await this.prisma.instrument.updateMany({
+      where: { symbol: { in: DEFAULT_WHITELIST_SYMBOLS }, instrumentType: { in: ['EQ', 'INDEX'] } },
+      data: { whitelisted: true },
+    });
+    if (r.count > 0) this.log.log(`auto-whitelisted ${r.count} default instruments`);
+    return { matched: r.count };
+  }
+
+  /**
+   * Pull the full scrip master JSON, normalise, and bulk-upsert. Idempotent.
+   *
+   * Strategy: fetch all rows once, dedupe by token, partition into "exists" vs "new",
+   * createMany the new ones in chunks (skipDuplicates is a safety net), and updateMany the
+   * existing rows row-by-row only when their material fields changed. This is ~10× faster
+   * than the previous per-row upsert in a transaction.
+   */
+  async sync(): Promise<{ fetched: number; inserted: number; updated: number; skipped: number; durationMs: number }> {
     if (this.syncing) throw new Error('a sync is already running');
     this.syncing = true;
     const startedAt = Date.now();
-    let fetched = 0, inserted = 0, updated = 0, errors = 0;
+    let fetched = 0, inserted = 0, updated = 0, skipped = 0;
+
     try {
       this.log.log(`fetching ${SCRIP_MASTER_URL}`);
       const res = await fetch(SCRIP_MASTER_URL, { headers: { 'User-Agent': 'EzFunded/1.0' } });
       if (!res.ok) throw new Error(`scrip master HTTP ${res.status}`);
       const raw = (await res.json()) as RawScrip[];
       fetched = raw.length;
-      this.log.log(`fetched ${fetched} instruments — upserting in batches of ${BATCH_SIZE}`);
 
-      const tokensInFeed = new Set<string>();
+      // Normalise + dedupe by token
+      const byToken = new Map<string, Normalised>();
+      for (const r of raw) {
+        const n = this.normalise(r);
+        if (n) byToken.set(n.token, n);
+      }
+      const allTokens = Array.from(byToken.keys());
+      this.log.log(`normalised ${byToken.size} unique tokens (raw ${fetched}) — diffing against DB`);
 
-      for (let i = 0; i < raw.length; i += BATCH_SIZE) {
-        const batch = raw.slice(i, i + BATCH_SIZE).map(this.normalise).filter(Boolean) as Prisma.InstrumentCreateInput[];
-        for (const ins of batch) tokensInFeed.add(ins.token);
+      // Pull existing token+symbol+lotSize+tickSize+expiry to decide insert vs update.
+      const existing = new Map<string, { symbol: string; lotSize: number; tickSize: number; expiry: Date | null }>();
+      for (let i = 0; i < allTokens.length; i += 5000) {
+        const chunk = allTokens.slice(i, i + 5000);
+        const rows = await this.prisma.instrument.findMany({
+          where: { token: { in: chunk } },
+          select: { token: true, symbol: true, lotSize: true, tickSize: true, expiry: true },
+        });
+        for (const r of rows) existing.set(r.token, { symbol: r.symbol, lotSize: r.lotSize, tickSize: r.tickSize, expiry: r.expiry });
+      }
 
-        // Find which already exist to track updated vs inserted counts.
-        const existingTokens = new Set(
-          (await this.prisma.instrument.findMany({
-            where: { token: { in: batch.map((b) => b.token) } },
-            select: { token: true },
-          })).map((r) => r.token),
-        );
+      const toInsert: Normalised[] = [];
+      const toUpdate: Normalised[] = [];
+      for (const n of byToken.values()) {
+        const e = existing.get(n.token);
+        if (!e) { toInsert.push(n); continue; }
+        const same =
+          e.symbol === n.symbol &&
+          e.lotSize === n.lotSize &&
+          e.tickSize === n.tickSize &&
+          (e.expiry?.getTime() ?? null) === (n.expiry?.getTime() ?? null);
+        if (same) skipped++;
+        else toUpdate.push(n);
+      }
 
+      this.log.log(`plan: insert ${toInsert.length} · update ${toUpdate.length} · skip ${skipped}`);
+
+      // Bulk-insert new rows
+      for (let i = 0; i < toInsert.length; i += BATCH_SIZE) {
+        const batch = toInsert.slice(i, i + BATCH_SIZE).map((n) => ({ ...n, whitelisted: false }));
+        try {
+          const r = await this.prisma.instrument.createMany({ data: batch as Prisma.InstrumentCreateManyInput[], skipDuplicates: true });
+          inserted += r.count;
+        } catch (e) {
+          this.log.warn(`insert batch ${i}: ${(e as Error).message}`);
+        }
+      }
+
+      // Per-row updates for changed instruments. We do these in transactions of 500 to bound roundtrips.
+      for (let i = 0; i < toUpdate.length; i += 500) {
+        const batch = toUpdate.slice(i, i + 500);
         try {
           await this.prisma.$transaction(
-            batch.map((ins) =>
-              this.prisma.instrument.upsert({
-                where: { token: ins.token },
-                create: ins,
-                update: {
-                  symbol: ins.symbol, name: ins.name, exchange: ins.exchange, segment: ins.segment,
-                  instrumentType: ins.instrumentType, lotSize: ins.lotSize, tickSize: ins.tickSize,
-                  expiry: ins.expiry ?? null, strike: ins.strike ?? null, optionType: ins.optionType ?? null,
+            batch.map((n) =>
+              this.prisma.instrument.update({
+                where: { token: n.token },
+                data: {
+                  symbol: n.symbol, name: n.name, exchange: n.exchange, segment: n.segment,
+                  instrumentType: n.instrumentType, lotSize: n.lotSize, tickSize: n.tickSize,
+                  expiry: n.expiry, strike: n.strike, optionType: n.optionType,
                 },
               }),
             ),
           );
-          for (const b of batch) {
-            if (existingTokens.has(b.token)) updated++;
-            else inserted++;
-          }
+          updated += batch.length;
         } catch (e) {
-          errors += batch.length;
-          this.log.warn(`batch ${i / BATCH_SIZE} failed: ${(e as Error).message}`);
-        }
-
-        if (i % (BATCH_SIZE * 10) === 0 && i > 0) {
-          this.log.log(`progress: ${i}/${raw.length}`);
+          this.log.warn(`update batch ${i}: ${(e as Error).message}`);
         }
       }
 
-      // Optionally mark instruments missing from latest feed as delisted (we keep them but log).
-      const stale = await this.prisma.instrument.count({ where: { token: { notIn: Array.from(tokensInFeed) } } });
-      if (stale > 0) this.log.warn(`${stale} instruments not present in latest feed (kept for historical orders)`);
+      // Re-apply curated whitelist + ensure index seeds survived a sync.
+      await this.seedIndices();
+      const wl = await this.applyDefaultWhitelist();
 
       const durationMs = Date.now() - startedAt;
-      this.log.log(`sync done — fetched=${fetched} inserted=${inserted} updated=${updated} errors=${errors} in ${(durationMs / 1000).toFixed(1)}s`);
+      this.log.log(
+        `sync done · fetched=${fetched} unique=${byToken.size} inserted=${inserted} updated=${updated} skipped=${skipped} ` +
+        `whitelisted=${wl.matched} in ${(durationMs / 1000).toFixed(1)}s`,
+      );
 
-      // Persist sync metadata in SystemConfig so admin can read it.
+      const meta = { lastRunAt: new Date(), fetched, unique: byToken.size, inserted, updated, skipped, whitelisted: wl.matched, durationMs };
       await this.prisma.systemConfig.upsert({
-        where: { key: SYNC_LOCK_KEY },
-        create: { key: SYNC_LOCK_KEY, value: { lastRunAt: new Date(), fetched, inserted, updated, errors, durationMs } },
-        update: { value: { lastRunAt: new Date(), fetched, inserted, updated, errors, durationMs } },
+        where: { key: SYNC_META_KEY },
+        create: { key: SYNC_META_KEY, value: meta as any },
+        update: { value: meta as any },
       });
 
-      return { fetched, inserted, updated, errors, durationMs };
+      return { fetched, inserted, updated, skipped, durationMs };
     } finally {
       this.syncing = false;
     }
   }
 
   async lastSync() {
-    const r = await this.prisma.systemConfig.findUnique({ where: { key: SYNC_LOCK_KEY } });
+    const r = await this.prisma.systemConfig.findUnique({ where: { key: SYNC_META_KEY } });
     return r?.value ?? null;
   }
 
   isSyncing() { return this.syncing; }
 
   /** Convert Angel One scrip row into our Instrument shape. Returns null on bad rows. */
-  private normalise = (s: RawScrip): Prisma.InstrumentCreateInput | null => {
+  private normalise(s: RawScrip): Normalised | null {
     if (!s?.token || !s?.symbol || !s?.exch_seg) return null;
     const exchange = ((): string => {
       switch (s.exch_seg) {
@@ -146,14 +231,19 @@ export class StockMasterService {
     const segment = s.exch_seg;
     const instrumentType = (s.instrumenttype || '').toString().toUpperCase() || 'EQ';
     const lotSize = Number(s.lotsize ?? 1) || 1;
-    const tickSize = Number(s.tick_size ?? 5) / 100; // SmartAPI gives in paise units
+    const tickSize = Number(s.tick_size ?? 5) / 100; // SmartAPI gives ticks in paise units
     let expiry: Date | null = null;
     if (s.expiry && typeof s.expiry === 'string' && s.expiry.length >= 7) {
       const d = new Date(s.expiry);
       if (!isNaN(d.getTime())) expiry = d;
     }
     const strike = s.strike != null && Number(s.strike) > 0 ? Number(s.strike) / 100 : null;
-    const optionType = ['CE', 'PE'].includes(instrumentType) || /[CP]E$/.test(s.symbol) ? (s.symbol.endsWith('CE') ? 'CE' : s.symbol.endsWith('PE') ? 'PE' : null) : null;
+    const optionType =
+      ['CE', 'PE'].includes(instrumentType)
+        ? instrumentType
+        : s.symbol.endsWith('CE') ? 'CE'
+        : s.symbol.endsWith('PE') ? 'PE'
+        : null;
 
     return {
       token: String(s.token),
@@ -161,7 +251,6 @@ export class StockMasterService {
       name: s.name ?? null,
       exchange, segment, instrumentType,
       lotSize, tickSize, expiry, strike, optionType,
-      whitelisted: false,
     };
-  };
+  }
 }

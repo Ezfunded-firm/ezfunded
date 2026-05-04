@@ -34,6 +34,23 @@ export class SmartApiService implements OnModuleInit {
   private mockTimer: NodeJS.Timeout | null = null;
   private wsConnected = false;
   private corrId = 0;
+  private lastTickAt: number | null = null;
+  private connectedAt: number | null = null;
+  private mode: 'live' | 'mock' | 'down' = 'down';
+
+  status() {
+    const subbedCount = Array.from(this.subs.values()).reduce((n, s) => n + s.size, 0);
+    const stale = this.lastTickAt ? Date.now() - this.lastTickAt : null;
+    return {
+      mode: this.mode,
+      wsConnected: this.wsConnected,
+      connectedAt: this.connectedAt,
+      lastTickAt: this.lastTickAt,
+      lastTickAgoMs: stale,
+      subscriptions: subbedCount,
+      hasFeedToken: !!this.session?.feedToken,
+    };
+  }
 
   async onModuleInit() {
     if (!process.env.SMARTAPI_KEY) {
@@ -148,6 +165,8 @@ export class SmartApiService implements OnModuleInit {
     try {
       await this.ws.connect();
       this.wsConnected = true;
+      this.connectedAt = Date.now();
+      this.mode = 'live';
       this.log.log('SmartAPI Smart Stream WS V2 connected');
 
       // Seed default subscriptions, then replay any from .subscribe() calls made before WS opened.
@@ -177,6 +196,7 @@ export class SmartApiService implements OnModuleInit {
         oi: raw.open_interest != null ? Number(raw.open_interest) : undefined,
         ts: Date.now(),
       };
+      this.lastTickAt = tick.ts;
       this.listeners.forEach((fn) => { try { fn(tick); } catch { /* listener err */ } });
     }
   }
@@ -192,6 +212,8 @@ export class SmartApiService implements OnModuleInit {
 
   private startMockTicker() {
     if (this.mockTimer) return;
+    this.mode = 'mock';
+    this.connectedAt = Date.now();
     const symbols = [
       { token: '99926000', base: 24800 }, // Nifty
       { token: '99926009', base: 51200 }, // BankNifty
@@ -200,9 +222,9 @@ export class SmartApiService implements OnModuleInit {
     this.mockTimer = setInterval(() => {
       for (const s of symbols) {
         const ltp = s.base + (Math.random() - 0.5) * (s.base * 0.001);
-        this.listeners.forEach((fn) =>
-          fn({ token: s.token, exchange: 1, ltp: Number(ltp.toFixed(2)), ts: Date.now() }),
-        );
+        const t = { token: s.token, exchange: 1, ltp: Number(ltp.toFixed(2)), ts: Date.now() };
+        this.lastTickAt = t.ts;
+        this.listeners.forEach((fn) => fn(t));
       }
     }, 1000);
   }

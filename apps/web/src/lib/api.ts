@@ -73,4 +73,32 @@ export const ENDPOINTS = {
   payouts: () => '/payouts',
   // public
   announcements: () => '/announcements',
+  // mfa
+  mfaStatus: () => '/mfa/status',
+  mfaEnroll: () => '/mfa/enroll',
+  mfaVerify: () => '/mfa/verify',
+  mfaChallenge: () => '/mfa/challenge',
+  mfaRecovery: () => '/mfa/recovery',
+  mfaDisable: () => '/mfa/disable',
+  // analytics
+  analytics: () => '/me/analytics',
+  analyticsEquity: () => '/me/analytics/equity',
+  analyticsDrawdown: () => '/me/analytics/drawdown',
+  analyticsWinLoss: () => '/me/analytics/winloss',
+  analyticsBySymbol: () => '/me/analytics/by-symbol',
+  analyticsMonthly: () => '/me/analytics/monthly',
+  analyticsTds: () => '/me/analytics/tds',
+  // help
+  helpArticles: (q?: string) => `/help${q ? `?q=${encodeURIComponent(q)}` : ''}`,
+  helpArticle: (slug: string) => `/help/${slug}`,
+  tickets: () => '/tickets',
+  ticket: (id: string) => `/tickets/${id}`,
+  ticketReply: (id: string) => `/tickets/${id}/reply`,
+  // sessions / login history
+  sessions: () => '/auth/sessions',
+  loginHistory: () => '/auth/login-history',
+  revokeSession: (id: string) => `/auth/sessions/${id}/revoke`,
+  // banks
+  banks: () => '/banks',
+  // suspensions for current user (queried via /me/suspensions through users/me)
 };

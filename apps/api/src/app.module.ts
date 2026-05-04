@@ -34,6 +34,10 @@ import { StockMasterModule } from './modules/stock-master/stock-master.module';
 import { MfaModule } from './modules/mfa/mfa.module';
 import { BanksModule } from './modules/banks/banks.module';
 import { PublicModule } from './modules/public/public.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { FraudModule } from './modules/fraud/fraud.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { LiveOpsModule } from './modules/live-ops/live-ops.module';
 import { AuditInterceptor } from './common/audit.interceptor';
 
 @Module({
@@ -49,6 +53,7 @@ import { AuditInterceptor } from './common/audit.interceptor';
     PayoutsModule, SuspensionsModule,
     NotificationsModule, AnnouncementsModule, HelpModule, PublicModule,
     SystemModule, AuditModule,
+    AnalyticsModule, FraudModule, ReportsModule, LiveOpsModule,
     BootstrapModule,
   ],
   providers: [

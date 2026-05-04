@@ -19,6 +19,9 @@ export class AdminAccountsController {
   @Get() @RequirePermissions(PERMISSIONS.USERS_READ)
   list(@Query() p: PaginationDto, @Query('status') status?: AccountStatus) { return this.a.listAdmin(p, { status }); }
 
+  @Get(':id') @RequirePermissions(PERMISSIONS.USERS_READ)
+  byId(@Param('id') id: string) { return this.a.byIdAdmin(id); }
+
   @Patch(':id/status') @Audit('accounts.status') @RequirePermissions(PERMISSIONS.ACCOUNTS_WRITE)
   setStatus(@Param('id') id: string, @Body() dto: StatusDto) { return this.a.setStatus(id, dto.status, dto.reason); }
 

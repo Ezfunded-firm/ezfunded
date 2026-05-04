@@ -46,6 +46,16 @@ export class PayoutsService {
 
   byId(userId: string, id: string) { return this.prisma.payout.findFirst({ where: { id, userId } }); }
 
+  byIdAdmin(id: string) {
+    return this.prisma.payout.findUnique({
+      where: { id },
+      include: {
+        user: { select: { id: true, email: true, name: true } },
+        account: { select: { id: true, plan: { select: { code: true, name: true } } } },
+      },
+    });
+  }
+
   async listAdmin(p: PaginationDto, status?: PayoutStatus) {
     const where = status ? { status } : {};
     const [rows, total] = await this.prisma.$transaction([

@@ -19,6 +19,9 @@ export class AdminPayoutsController {
   @Get() @RequirePermissions(PERMISSIONS.PAYOUTS_REVIEW)
   list(@Query() pg: PaginationDto, @Query('status') status?: PayoutStatus) { return this.p.listAdmin(pg, status); }
 
+  @Get(':id') @RequirePermissions(PERMISSIONS.PAYOUTS_REVIEW)
+  byId(@Param('id') id: string) { return this.p.byIdAdmin(id); }
+
   @Post(':id/approve') @Audit('payouts.approve') @RequirePermissions(PERMISSIONS.PAYOUTS_REVIEW)
   approve(@Param('id') id: string, @Req() r: Request) { return this.p.approve(id, (r as any).admin.id); }
 

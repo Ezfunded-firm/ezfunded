@@ -49,6 +49,17 @@ export class AccountsService {
     return this.prisma.tradingAccount.update({ where: { id: accountId }, data: { status: 'ACTIVE', startedAt: new Date() } });
   }
 
+  async byIdAdmin(id: string) {
+    return this.prisma.tradingAccount.findUnique({
+      where: { id },
+      include: {
+        plan: true,
+        user: { select: { id: true, email: true, name: true } },
+        stateLogs: { take: 100, orderBy: { at: 'desc' } },
+      },
+    });
+  }
+
   async listAdmin(p: PaginationDto, filter: { status?: AccountStatus } = {}) {
     const where: any = {};
     if (filter.status) where.status = filter.status;
