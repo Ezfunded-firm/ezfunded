@@ -2,6 +2,10 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { GraphQLModule } from '@nestjs/graphql';
+import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
+import { join } from 'path';
+import { GraphqlApiModule } from './modules/graphql/graphql-api.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { OtpModule } from './modules/otp/otp.module';
@@ -44,6 +48,15 @@ import { AuditInterceptor } from './common/audit.interceptor';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
+    GraphQLModule.forRoot<ApolloDriverConfig>({
+      driver: ApolloDriver,
+      autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
+      sortSchema: true,
+      playground: process.env.NODE_ENV !== 'production',
+      introspection: process.env.NODE_ENV !== 'production',
+      context: ({ req, res }: { req: any; res: any }) => ({ req, res }),
+    }),
+    GraphqlApiModule,
     PrismaModule, RedisModule, MailerModule, OtpModule,
     AuthModule, UsersModule, MfaModule, BanksModule, AdminAuthModule, AdminTeamModule,
     KycModule, PlansModule, CouponsModule, RulesModule,

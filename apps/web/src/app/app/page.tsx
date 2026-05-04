@@ -19,19 +19,20 @@ export default function AppHome() {
   const a = accounts?.[0];
 
   return (
-    <div className="p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
         title="Welcome back, Trader"
         subtitle={a ? `${a.plan.name} · ${a.phase} · Step ${a.step}` : 'Get started by purchasing a challenge'}
         action={<Link href="/app/trade" className="btn-primary">Open Terminal</Link>}
       />
+
       {loading && <div className="text-ink-mute text-sm">Loading…</div>}
       {!loading && !a && (
         <Empty title="No active account" hint="Buy a challenge to start trading." cta={{ href: '/app/buy', label: 'Browse plans' }} />
       )}
       {a && (
         <>
-          <div className="grid md:grid-cols-4 gap-4 mb-6">
+          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             <Stat label="Account" value={inr(a.balanceInr)} />
             <Stat label="Equity" value={inr(a.equityInr)} tone={Number(a.equityInr) >= Number(a.balanceInr) ? 'bull' : 'bear'} />
             <Stat label="Total P&L" value={inr(a.totalProfit)} tone={Number(a.totalProfit) >= 0 ? 'bull' : 'bear'} />

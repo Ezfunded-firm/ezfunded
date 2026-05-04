@@ -66,16 +66,31 @@ export class StockMasterService {
     }
   }
 
-  /** Always-present pseudo-instruments for indices (used by tick gateway + watchlists). */
+  /**
+   * Always-present index instruments for the topbar/watchlists. The Angel scrip master
+   * already includes NIFTY/BANKNIFTY/FINNIFTY/MIDCPNIFTY/SENSEX with their canonical
+   * tokens (e.g. `26009` for BANKNIFTY) and `instrumentType="EQ"`. We don't insert a
+   * second pseudo-row (that would violate the `(exchange, symbol)` unique key) — instead
+   * we upsert by `(exchange, symbol)` so the existing scrip-master row is upgraded to
+   * `INDEX` type, marked whitelisted, and given a friendly name. Its token is preserved
+   * so live-tick subscriptions stay valid.
+   */
   async seedIndices() {
     for (const ix of INDEX_SEEDS) {
       try {
         await this.prisma.instrument.upsert({
-          where: { token: ix.token },
-          create: { ...ix, expiry: null, strike: null, optionType: null, whitelisted: true },
-          update: { symbol: ix.symbol, name: ix.name, exchange: ix.exchange, segment: ix.segment,
-                    instrumentType: ix.instrumentType, lotSize: ix.lotSize, tickSize: ix.tickSize,
-                    whitelisted: true },
+          where: { exchange_symbol: { exchange: ix.exchange, symbol: ix.symbol } },
+          create: {
+            token: ix.token, symbol: ix.symbol, name: ix.name,
+            exchange: ix.exchange, segment: ix.segment,
+            instrumentType: 'INDEX', lotSize: 1, tickSize: 0.05,
+            expiry: null, strike: null, optionType: null,
+            whitelisted: true,
+          },
+          update: {
+            name: ix.name, instrumentType: 'INDEX',
+            lotSize: 1, tickSize: 0.05, whitelisted: true,
+          },
         });
       } catch (e) {
         this.log.warn(`index seed ${ix.symbol} failed: ${(e as Error).message}`);

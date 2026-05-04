@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
@@ -11,6 +11,14 @@ declare global { interface Window { Razorpay?: any } }
 const RZP_KEY = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '';
 
 export default function CheckoutPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen grid place-items-center text-ink-mute text-sm">Loading…</div>}>
+      <CheckoutInner />
+    </Suspense>
+  );
+}
+
+function CheckoutInner() {
   const router = useRouter();
   const params = useSearchParams();
   const planCode = params.get('plan') ?? 'STARTER';

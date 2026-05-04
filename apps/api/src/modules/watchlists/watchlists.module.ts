@@ -5,5 +5,6 @@ import { WatchlistsController } from './watchlists.controller';
 @Module({
   providers: [WatchlistsService],
   controllers: [WatchlistsController],
+  exports: [WatchlistsService],
 })
 export class WatchlistsModule {}

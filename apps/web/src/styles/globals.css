@@ -2,8 +2,56 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
-html, body { background: #0a0c12; color: #e7ebf3; }
+@layer base {
+  :root {
+    /* shadcn tokens — light theme */
+    --background: 0 0% 100%;
+    --foreground: 224 22% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 22% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 22% 14%;
+    --primary: 252 87% 65%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 224 22% 14%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 45%;
+    --accent: 220 14% 96%;
+    --accent-foreground: 224 22% 14%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 252 87% 65%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    /* shadcn tokens — dark theme (paired with the existing trader palette) */
+    --background: 224 30% 6%;
+    --foreground: 220 22% 92%;
+    --card: 224 25% 9%;
+    --card-foreground: 220 22% 92%;
+    --popover: 224 25% 9%;
+    --popover-foreground: 220 22% 92%;
+    --primary: 252 87% 70%;
+    --primary-foreground: 224 30% 6%;
+    --secondary: 224 22% 15%;
+    --secondary-foreground: 220 22% 92%;
+    --muted: 224 22% 15%;
+    --muted-foreground: 220 12% 60%;
+    --accent: 224 22% 15%;
+    --accent-foreground: 220 22% 92%;
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 220 22% 92%;
+    --border: 224 22% 18%;
+    --input: 224 22% 18%;
+    --ring: 252 87% 70%;
+  }
+}
+
+html, body { background: hsl(var(--background)); color: hsl(var(--foreground)); }
 body { font-family: 'Inter', system-ui, sans-serif; }
 
 @layer components {
@@ -17,3 +65,6 @@ body { font-family: 'Inter', system-ui, sans-serif; }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #2a3142; border-radius: 4px; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }

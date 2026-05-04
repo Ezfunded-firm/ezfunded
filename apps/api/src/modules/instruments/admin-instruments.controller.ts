@@ -32,7 +32,15 @@ export class AdminInstrumentsController {
   constructor(private inst: InstrumentsService) {}
 
   @Get() @RequirePermissions(PERMISSIONS.INSTRUMENTS_WRITE)
-  list(@Query() p: PaginationDto) { return this.inst.search(p); }
+  list(
+    @Query() p: PaginationDto,
+    @Query('exchange') exchange?: string,
+    @Query('segment') segment?: string,
+    @Query('whitelisted') whitelisted?: string,
+  ) {
+    const wl = whitelisted === 'true' ? true : whitelisted === 'false' ? false : undefined;
+    return this.inst.search(p, { exchange, segment, whitelisted: wl });
+  }
 
   @Post() @Audit('instruments.upsert') @RequirePermissions(PERMISSIONS.INSTRUMENTS_WRITE)
   upsert(@Body() dto: UpsertInstrumentDto) { return this.inst.upsert(dto); }

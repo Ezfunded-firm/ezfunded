@@ -41,7 +41,8 @@ export class TickGateway implements OnModuleInit, OnGatewayConnection, OnGateway
   }
 
   private async replayLatestForDefaults(client: Socket) {
-    const tokens = ['99926000', '99926009', '99926037'];
+    // NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, INDIAVIX, SENSEX, BANKEX
+    const tokens = ['99926000', '99926009', '99926037', '99926074', '99926017', '99919000', '99919012'];
     for (const t of tokens) {
       const last = await this.state.getLatest(t);
       if (last) client.emit('tick', last);

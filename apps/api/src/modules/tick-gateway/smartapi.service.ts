@@ -18,8 +18,10 @@ const ACTION = { Subscribe: 1, Unsubscribe: 0 };
 const MODE = { LTP: 1, Quote: 2, SnapQuote: 3, Depth: 4 };
 
 const DEFAULT_SUBSCRIPTIONS: Array<{ exchangeType: number; tokens: string[] }> = [
-  // Nifty 50 spot, BankNifty spot — admin-controlled list comes via subscribe()
-  { exchangeType: 1, tokens: ['99926000', '99926009', '99926037'] },
+  // NSE indices: NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, INDIAVIX
+  { exchangeType: 1, tokens: ['99926000', '99926009', '99926037', '99926074', '99926017'] },
+  // BSE indices: SENSEX, BANKEX
+  { exchangeType: 3, tokens: ['99919000', '99919012'] },
 ];
 
 @Injectable()
