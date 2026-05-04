@@ -7,6 +7,8 @@ import { MailerModule } from './modules/mailer/mailer.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { TickGatewayModule } from './modules/tick-gateway/tick-gateway.module';
+import { TradingModule } from './modules/trading/trading.module';
+import { PayoutsModule } from './modules/payouts/payouts.module';
 
 @Module({
   imports: [
@@ -18,6 +20,8 @@ import { TickGatewayModule } from './modules/tick-gateway/tick-gateway.module';
     UsersModule,
     AuthModule,
     TickGatewayModule,
+    TradingModule,
+    PayoutsModule,
   ],
 })
 export class AppModule {}
