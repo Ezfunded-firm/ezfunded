@@ -1,0 +1,71 @@
+import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcrypt';
+import Redis from 'ioredis';
+import { PrismaService } from '../prisma/prisma.service';
+import { REDIS } from '../redis/redis.module';
+
+export type JwtPayload = { sub: string; email: string };
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private prisma: PrismaService,
+    private jwt: JwtService,
+    @Inject(REDIS) private redis: Redis,
+  ) {}
+
+  private accessTtl = Number(process.env.JWT_ACCESS_TTL ?? 900);
+  private refreshTtl = Number(process.env.JWT_REFRESH_TTL ?? 60 * 60 * 24 * 30);
+
+  async issueTokens(userId: string, email: string, ctx: { ip?: string; ua?: string } = {}) {
+    const payload: JwtPayload = { sub: userId, email };
+
+    const accessToken = await this.jwt.signAsync(payload, {
+      secret: process.env.JWT_ACCESS_SECRET!,
+      expiresIn: this.accessTtl,
+    });
+    const refreshToken = await this.jwt.signAsync(payload, {
+      secret: process.env.JWT_REFRESH_SECRET!,
+      expiresIn: this.refreshTtl,
+    });
+
+    const refreshHash = await bcrypt.hash(refreshToken, 10);
+    const expiresAt = new Date(Date.now() + this.refreshTtl * 1000);
+    await this.prisma.session.create({
+      data: { userId, refreshHash, ip: ctx.ip, userAgent: ctx.ua, expiresAt },
+    });
+
+    return { accessToken, refreshToken, accessTtl: this.accessTtl, refreshTtl: this.refreshTtl };
+  }
+
+  async refresh(refreshToken: string) {
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwt.verifyAsync<JwtPayload>(refreshToken, {
+        secret: process.env.JWT_REFRESH_SECRET!,
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid refresh');
+    }
+    const sessions = await this.prisma.session.findMany({
+      where: { userId: payload.sub, revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+    const match = await Promise.all(sessions.map((s) => bcrypt.compare(refreshToken, s.refreshHash)));
+    const idx = match.findIndex(Boolean);
+    if (idx === -1) throw new UnauthorizedException('Session not found');
+
+    await this.prisma.session.update({
+      where: { id: sessions[idx].id },
+      data: { revokedAt: new Date() },
+    });
+    return this.issueTokens(payload.sub, payload.email);
+  }
+
+  async logout(userId: string) {
+    await this.prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+}
