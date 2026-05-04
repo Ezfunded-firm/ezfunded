@@ -11,7 +11,7 @@ export class InstrumentsController {
 
   @Get()
   search(@Query() p: PaginationDto, @Query('exchange') exchange?: string, @Query('segment') segment?: string) {
-    return this.inst.search(p, { whitelisted: true, exchange, segment });
+    return this.inst.search(p, { whitelisted: true, exchange, segment, tradableOnly: true });
   }
 
   /**

@@ -20,7 +20,7 @@ export class InstrumentsResolver {
     @Args('segment', { nullable: true }) segment?: string,
   ): Promise<InstrumentsPage> {
     const p: PaginationDto = { q, limit, offset } as PaginationDto;
-    return this.inst.search(p, { whitelisted: true, exchange, segment }) as Promise<InstrumentsPage>;
+    return this.inst.search(p, { whitelisted: true, exchange, segment, tradableOnly: true }) as Promise<InstrumentsPage>;
   }
 
   @Query(() => Instrument, { nullable: true })
