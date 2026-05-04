@@ -3,17 +3,12 @@ import './common/json-bigint';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
-import { json } from 'express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.use(cookieParser());
-  app.use(
-    '/webhooks/razorpay',
-    json({ verify: (req: any, _res, buf) => { req.rawBody = buf; } }),
-  );
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
   app.enableCors({

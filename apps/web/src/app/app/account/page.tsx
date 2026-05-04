@@ -1,4 +1,7 @@
-import { PageHeader, Stat, Section, Tabs } from '@/components/PageKit';
+'use client';
+
+import { PageHeader, Stat, Section, Tabs, Empty } from '@/components/PageKit';
+import { useApi } from '@/lib/swr';
 
 const tabs = [
   { href: '/app/account', label: 'Overview' },
@@ -6,25 +9,35 @@ const tabs = [
   { href: '/app/account/progress', label: 'Phase Progress' },
 ];
 
+const inr = (n: any) => '₹' + Number(n).toLocaleString('en-IN');
+
 export default function AccountPage() {
+  const { data, loading } = useApi<any[]>('/accounts');
+  const a = data?.[0];
   return (
     <div className="p-8">
       <PageHeader title="Account overview" />
       <Tabs tabs={tabs} active="/app/account" />
-      <div className="grid md:grid-cols-4 gap-4 mb-6">
-        <Stat label="Plan" value="Pro · ₹2,00,000" />
-        <Stat label="Phase" value="Step 1" tone="brand" />
-        <Stat label="Equity" value="₹2,07,420" tone="bull" />
-        <Stat label="Trailing DD" value="1.4% / 4%" />
-      </div>
-      <Section title="Account meta">
-        <dl className="grid md:grid-cols-2 gap-3 text-sm">
-          <Row k="Account ID" v="ACC-7C9F2A" />
-          <Row k="Started" v="2026-04-30 09:20 IST" />
-          <Row k="Max days" v="30 (25 remaining)" />
-          <Row k="Min days" v="7 (5 done)" />
-        </dl>
-      </Section>
+      {loading && <div className="text-ink-mute text-sm">Loading…</div>}
+      {!loading && !a && <Empty title="No accounts yet." cta={{ href: '/app/buy', label: 'Buy challenge' }} />}
+      {a && (
+        <>
+          <div className="grid md:grid-cols-4 gap-4 mb-6">
+            <Stat label="Plan" value={a.plan.name} />
+            <Stat label="Phase" value={a.phase} tone="brand" />
+            <Stat label="Equity" value={inr(a.equityInr)} tone="bull" />
+            <Stat label="Trailing DD" value={`${Number(a.maxDdUsedPct).toFixed(2)}%`} />
+          </div>
+          <Section title="Account meta">
+            <dl className="grid md:grid-cols-2 gap-3 text-sm">
+              <Row k="Account ID" v={a.id} />
+              <Row k="Status" v={a.status} />
+              <Row k="Days traded" v={String(a.daysTraded)} />
+              <Row k="Total profit" v={inr(a.totalProfit)} />
+            </dl>
+          </Section>
+        </>
+      )}
     </div>
   );
 }

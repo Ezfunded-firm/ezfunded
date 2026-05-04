@@ -1,27 +1,39 @@
+'use client';
+
 import Link from 'next/link';
-import { PageHeader, Stat, Section, Badge } from '@/components/PageKit';
+import { PageHeader, Stat, Section, Empty, Badge } from '@/components/PageKit';
+import { useApi } from '@/lib/swr';
+
+const inr = (n: any) => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 });
 
 export default function FundedHome() {
+  const { data: accounts, loading } = useApi<any[]>('/accounts');
+  const funded = (accounts ?? []).filter((a) => a.phase === 'FUNDED');
+
+  if (loading) return <div className="p-8 text-ink-mute">Loading…</div>;
+  if (!funded.length) return (
+    <div className="p-8">
+      <PageHeader title="Funded dashboard" />
+      <Empty title="No funded accounts yet" hint="Pass a challenge to unlock the funded phase." cta={{ href: '/app/account/progress', label: 'View challenge progress' }} />
+    </div>
+  );
+
   return (
     <div className="p-8">
       <PageHeader
         title="Funded dashboard"
-        subtitle="Cycle 2 · 70/30 split · Next eligibility in 6 days"
         action={<Link href="/app/funded/payout/new" className="btn-primary">Request Payout</Link>}
       />
-      <div className="grid md:grid-cols-4 gap-4 mb-6">
-        <Stat label="Funded since" value="2026-04-08" />
-        <Stat label="Total earned" value="₹7,200" tone="bull" />
-        <Stat label="Cycle" value="2" tone="brand" />
-        <Stat label="Days till payout" value="6" />
-      </div>
-      <Section title="Payout eligibility">
-        <ul className="text-sm space-y-2">
-          <li className="flex justify-between"><span className="text-ink-dim">Min trading days (14)</span><Badge tone="bull">8 / 14</Badge></li>
-          <li className="flex justify-between"><span className="text-ink-dim">Profit target (7%)</span><Badge tone="bull">5.4% / 7%</Badge></li>
-          <li className="flex justify-between"><span className="text-ink-dim">Cooldown (21d)</span><Badge tone="bull">15 / 21</Badge></li>
-        </ul>
-      </Section>
+      {funded.map((a) => (
+        <Section key={a.id} title={a.plan.name}>
+          <div className="grid md:grid-cols-4 gap-4">
+            <Stat label="Equity" value={inr(a.equityInr)} tone={Number(a.equityInr) >= Number(a.balanceInr) ? 'bull' : 'bear'} />
+            <Stat label="Total profit" value={inr(a.totalProfit)} tone="bull" />
+            <Stat label="Days traded" value={a.daysTraded} />
+            <Stat label="Status" value={<Badge tone="brand">{a.status}</Badge>} />
+          </div>
+        </Section>
+      ))}
     </div>
   );
 }
