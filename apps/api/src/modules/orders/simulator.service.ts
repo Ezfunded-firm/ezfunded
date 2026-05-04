@@ -125,6 +125,25 @@ export class SimulatorService implements OnModuleInit {
     });
   }
 
+  /** Close all open positions for an account (panic / square-off-all). */
+  async squareOffAll(accountId: string) {
+    const positions = await this.prisma.position.findMany({ where: { accountId, status: 'OPEN' } });
+    const results = [];
+    for (const p of positions) {
+      try { results.push(await this.closePositionAtMarket(p.id)); }
+      catch (e) { results.push({ positionId: p.id, error: (e as Error).message }); }
+    }
+    return { closed: results.length, results };
+  }
+
+  async closePositionAtMarket(positionId: string) {
+    const p = await this.prisma.position.findUnique({ where: { id: positionId } });
+    if (!p) throw new Error('position not found');
+    const t = await this.state.getLatest(p.instrumentToken);
+    if (!t?.ltp) throw new Error('no live price');
+    return this.closePosition(positionId, t.ltp, 'MANUAL');
+  }
+
   async closePosition(positionId: string, exitPrice: number, trigger: string) {
     return this.prisma.$transaction(async (tx) => {
       const p = await tx.position.findUnique({ where: { id: positionId } });

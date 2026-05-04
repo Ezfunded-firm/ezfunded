@@ -68,4 +68,23 @@ export class AuthService {
       data: { revokedAt: new Date() },
     });
   }
+
+  listSessions(userId: string) {
+    return this.prisma.session.findMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' }, take: 30,
+      select: { id: true, ip: true, userAgent: true, geo: true, createdAt: true, expiresAt: true },
+    });
+  }
+
+  async revokeSession(userId: string, id: string) {
+    return this.prisma.session.updateMany({ where: { id, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
+
+  loginHistory(userId: string) {
+    return this.prisma.loginEvent.findMany({
+      where: { userId },
+      orderBy: { at: 'desc' }, take: 30,
+    });
+  }
 }

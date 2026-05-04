@@ -14,7 +14,7 @@ export type CreateInstrumentInput = {
 export class InstrumentsService {
   constructor(private prisma: PrismaService) {}
 
-  async search(p: PaginationDto, filter: { whitelisted?: boolean } = {}) {
+  async search(p: PaginationDto, filter: { whitelisted?: boolean; exchange?: string; segment?: string } = {}) {
     const where: any = {};
     if (p.q) where.OR = [
       { symbol: { contains: p.q, mode: 'insensitive' } },
@@ -22,8 +22,13 @@ export class InstrumentsService {
       { token: { equals: p.q } },
     ];
     if (filter.whitelisted !== undefined) where.whitelisted = filter.whitelisted;
+    if (filter.exchange) where.exchange = filter.exchange;
+    if (filter.segment) where.segment = filter.segment;
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.instrument.findMany({ where, take: p.limit, skip: p.offset, orderBy: { symbol: 'asc' } }),
+      this.prisma.instrument.findMany({
+        where, take: p.limit, skip: p.offset,
+        orderBy: [{ whitelisted: 'desc' }, { symbol: 'asc' }],
+      }),
       this.prisma.instrument.count({ where }),
     ]);
     return page(rows, total, p);

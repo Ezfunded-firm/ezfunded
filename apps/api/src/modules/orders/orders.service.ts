@@ -87,12 +87,45 @@ export class OrdersService {
     return this.prisma.order.findMany({ where, take: 200, orderBy: { placedAt: 'desc' } });
   }
 
+  async modify(userId: string, id: string, patch: { price?: number; triggerPrice?: number; qty?: number; stopLoss?: number; takeProfit?: number }) {
+    const o = await this.prisma.order.findUnique({ where: { id }, include: { account: true } });
+    if (!o) throw new NotFoundException();
+    if (o.account.userId !== userId) throw new ForbiddenException();
+    if (o.status !== 'WORKING') throw new BadRequestException('only working orders can be modified');
+    if (o.modificationCount >= 5) throw new BadRequestException('max 5 modifications per order');
+    return this.prisma.order.update({
+      where: { id },
+      data: {
+        price: patch.price !== undefined ? new Prisma.Decimal(patch.price) : undefined,
+        triggerPrice: patch.triggerPrice !== undefined ? new Prisma.Decimal(patch.triggerPrice) : undefined,
+        qty: patch.qty,
+        stopLoss: patch.stopLoss !== undefined ? new Prisma.Decimal(patch.stopLoss) : undefined,
+        takeProfit: patch.takeProfit !== undefined ? new Prisma.Decimal(patch.takeProfit) : undefined,
+        modificationCount: { increment: 1 },
+      },
+    });
+  }
+
   async cancel(userId: string, id: string) {
     const o = await this.prisma.order.findUnique({ where: { id }, include: { account: true } });
     if (!o) throw new NotFoundException();
     if (o.account.userId !== userId) throw new ForbiddenException();
     if (o.status !== 'WORKING') throw new BadRequestException('only working orders can be cancelled');
     return this.prisma.order.update({ where: { id }, data: { status: 'CANCELLED' } });
+  }
+
+  async closePosition(userId: string, positionId: string) {
+    const p = await this.prisma.position.findUnique({ where: { id: positionId }, include: { account: true } });
+    if (!p) throw new NotFoundException();
+    if (p.account.userId !== userId) throw new ForbiddenException();
+    if (p.status !== 'OPEN') throw new BadRequestException('position already closed');
+    return this.sim.closePositionAtMarket(positionId);
+  }
+
+  async squareOffAccount(userId: string, accountId: string) {
+    const a = await this.prisma.tradingAccount.findFirst({ where: { id: accountId, userId } });
+    if (!a) throw new NotFoundException();
+    return this.sim.squareOffAll(accountId);
   }
 
   async listAdmin(p: PaginationDto, status?: string) {

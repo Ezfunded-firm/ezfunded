@@ -1,18 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export default function LoginPage() {
   const router = useRouter();
+  const params = useSearchParams();
   const [stage, setStage] = useState<'email' | 'otp'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    fetch(`${API}/auth/config`).then((r) => r.json()).then((c) => setGoogleEnabled(!!c.google)).catch(() => setGoogleEnabled(false));
+    if (params.get('error') === 'google_not_configured') setError('Google login is not configured on this server.');
+  }, [params]);
 
   async function requestOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -41,7 +48,7 @@ export default function LoginPage() {
         credentials: 'include',
       });
       if (!res.ok) throw new Error((await res.json()).message ?? 'Invalid code');
-      router.push('/dashboard');
+      router.push('/app');
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
@@ -57,17 +64,20 @@ export default function LoginPage() {
         <h1 className="text-2xl font-bold">Welcome back</h1>
         <p className="text-ink-dim text-sm mt-1">Login to continue your challenge.</p>
 
-        <a
-          href={`${API}/auth/google`}
-          className="btn-ghost w-full mt-6 gap-3"
-        >
-          <GoogleIcon />
-          Continue with Google
-        </a>
-
-        <div className="my-6 flex items-center gap-3 text-xs text-ink-mute">
-          <div className="flex-1 h-px bg-bg-line" /> OR <div className="flex-1 h-px bg-bg-line" />
-        </div>
+        {googleEnabled && (
+          <>
+            <a href={`${API}/auth/google`} className="btn-ghost w-full mt-6 gap-3 inline-flex items-center justify-center">
+              <GoogleIcon />
+              Continue with Google
+            </a>
+            <div className="my-6 flex items-center gap-3 text-xs text-ink-mute">
+              <div className="flex-1 h-px bg-bg-line" /> OR <div className="flex-1 h-px bg-bg-line" />
+            </div>
+          </>
+        )}
+        {googleEnabled === false && (
+          <div className="mt-6 mb-2 text-xs text-ink-mute text-center">Google login is unavailable. Use email-OTP below.</div>
+        )}
 
         {stage === 'email' ? (
           <form onSubmit={requestOtp} className="space-y-3">
@@ -105,8 +115,8 @@ export default function LoginPage() {
         {error && <div className="mt-4 text-sm text-bear">{error}</div>}
 
         <p className="text-xs text-ink-mute mt-8 text-center">
-          By continuing you accept the <Link href="/terms" className="underline">Terms</Link> and{' '}
-          <Link href="/risk" className="underline">Risk Disclosure</Link>.
+          By continuing you accept the <Link href="/legal/terms" className="underline">Terms</Link> and{' '}
+          <Link href="/legal/risk-disclosure" className="underline">Risk Disclosure</Link>.
         </p>
       </div>
     </div>

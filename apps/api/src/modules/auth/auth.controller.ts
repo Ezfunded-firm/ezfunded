@@ -15,6 +15,8 @@ import { IsEmail, IsString, Length } from 'class-validator';
 import { AuthService } from './auth.service';
 import { OtpService } from '../otp/otp.service';
 import { UsersService } from '../users/users.service';
+import { isGoogleEnabled } from './strategies/google.strategy';
+import { GoogleEnabledGuard } from './strategies/google.guard';
 
 class RequestOtpDto {
   @IsEmail()
@@ -67,29 +69,31 @@ export class AuthController {
     return { user: { id: user.id, email: user.email, name: user.name } };
   }
 
-  // ───────── Google OAuth ─────────
-  @Get('google')
-  @UseGuards(AuthGuard('google'))
-  googleStart() {
-    /* redirect handled by passport */
+  // ───────── Public config (so the web app knows which methods to show) ─────────
+  @Get('config')
+  config() {
+    return {
+      google: isGoogleEnabled(),
+      callbackPath: '/auth/google',
+    };
   }
 
+  // ───────── Google OAuth ─────────
+  @Get('google')
+  @UseGuards(GoogleEnabledGuard)
+  googleStart() { /* redirect handled by passport */ }
+
   @Get('google/callback')
-  @UseGuards(AuthGuard('google'))
+  @UseGuards(GoogleEnabledGuard)
   async googleCallback(@Req() req: Request, @Res() res: Response) {
-    const profile = req.user as {
-      googleId: string;
-      email: string;
-      name?: string;
-      avatarUrl?: string;
-    };
+    const profile = req.user as { googleId: string; email: string; name?: string; avatarUrl?: string };
+    if (!profile?.email) throw new UnauthorizedException('Google profile missing email');
     const user = await this.users.upsertGoogleUser(profile);
     const tokens = await this.auth.issueTokens(user.id, user.email, {
-      ip: req.ip,
-      ua: req.get('user-agent') ?? undefined,
+      ip: req.ip, ua: req.get('user-agent') ?? undefined,
     });
     this.setAuthCookies(res, tokens);
-    res.redirect(`${process.env.WEB_ORIGIN ?? 'http://localhost:3000'}/dashboard`);
+    res.redirect(`${process.env.WEB_ORIGIN ?? 'http://localhost:3000'}/app`);
   }
 
   // ───────── Session ─────────
@@ -112,6 +116,26 @@ export class AuthController {
     res.clearCookie('access_token', COOKIE_BASE);
     res.clearCookie('refresh_token', COOKIE_BASE);
     return { ok: true };
+  }
+
+  @Get('sessions')
+  @UseGuards(AuthGuard('jwt'))
+  sessions(@Req() req: Request) {
+    return this.auth.listSessions((req.user as { id: string }).id);
+  }
+
+  @Post('sessions/:id/revoke')
+  @HttpCode(200)
+  @UseGuards(AuthGuard('jwt'))
+  revokeSession(@Req() req: Request, @Body() _: any) {
+    const id = req.params.id ?? '';
+    return this.auth.revokeSession((req.user as { id: string }).id, id);
+  }
+
+  @Get('login-history')
+  @UseGuards(AuthGuard('jwt'))
+  history(@Req() req: Request) {
+    return this.auth.loginHistory((req.user as { id: string }).id);
   }
 
   @Get('me')

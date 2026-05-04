@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
@@ -29,19 +30,24 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AdminTeamModule } from './modules/admin-team/admin-team.module';
 import { BootstrapModule } from './modules/bootstrap/bootstrap.module';
 import { RiskEngineModule } from './modules/risk-engine/risk-engine.module';
+import { StockMasterModule } from './modules/stock-master/stock-master.module';
+import { MfaModule } from './modules/mfa/mfa.module';
+import { BanksModule } from './modules/banks/banks.module';
+import { PublicModule } from './modules/public/public.module';
 import { AuditInterceptor } from './common/audit.interceptor';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
     PrismaModule, RedisModule, MailerModule, OtpModule,
-    AuthModule, UsersModule, AdminAuthModule, AdminTeamModule,
+    AuthModule, UsersModule, MfaModule, BanksModule, AdminAuthModule, AdminTeamModule,
     KycModule, PlansModule, CouponsModule, RulesModule,
-    InstrumentsModule, WatchlistsModule,
+    InstrumentsModule, WatchlistsModule, StockMasterModule,
     PurchasesModule, AccountsModule,
     TickGatewayModule, RiskEngineModule, OrdersModule, TradingViewsModule,
     PayoutsModule, SuspensionsModule,
-    NotificationsModule, AnnouncementsModule, HelpModule,
+    NotificationsModule, AnnouncementsModule, HelpModule, PublicModule,
     SystemModule, AuditModule,
     BootstrapModule,
   ],

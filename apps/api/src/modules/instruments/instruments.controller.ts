@@ -9,7 +9,9 @@ export class InstrumentsController {
   constructor(private inst: InstrumentsService) {}
 
   @Get()
-  search(@Query() p: PaginationDto) { return this.inst.search(p, { whitelisted: true }); }
+  search(@Query() p: PaginationDto, @Query('exchange') exchange?: string, @Query('segment') segment?: string) {
+    return this.inst.search(p, { whitelisted: true, exchange, segment });
+  }
 
   @Get(':token')
   async byToken(@Param('token') token: string) {
