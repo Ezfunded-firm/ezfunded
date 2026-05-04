@@ -125,7 +125,8 @@ export class AuthController {
       email: user.email,
       name: user.name,
       avatarUrl: user.avatarUrl,
-      kycStatus: user.kycStatus,
+      status: user.status,
+      kycStatus: user.kyc?.status ?? 'PENDING',
     };
   }
 

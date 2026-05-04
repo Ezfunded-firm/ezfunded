@@ -7,12 +7,14 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: ezfunded
-    ports: ["5432:5432"]
+    ports: ["5435:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
 
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    # 6379 already used by other project's redis; reuse global redis is fine,
+    # but we keep an isolated one on 6385 for production parity.
+    ports: ["6385:6379"]
 
   redpanda:
     image: redpandadata/redpanda:v24.2.5
@@ -25,8 +27,8 @@ services:
       - --node-id=0
       - --check=false
       - --kafka-addr=PLAINTEXT://0.0.0.0:9092
-      - --advertise-kafka-addr=PLAINTEXT://localhost:9092
-    ports: ["9092:9092"]
+      - --advertise-kafka-addr=PLAINTEXT://localhost:9095
+    ports: ["9095:9092"]
 
 volumes:
   pgdata:

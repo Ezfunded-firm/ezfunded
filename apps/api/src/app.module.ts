@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { OtpModule } from './modules/otp/otp.module';
@@ -7,21 +8,45 @@ import { MailerModule } from './modules/mailer/mailer.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { TickGatewayModule } from './modules/tick-gateway/tick-gateway.module';
-import { TradingModule } from './modules/trading/trading.module';
+import { AdminAuthModule } from './modules/admin-auth/admin-auth.module';
+import { KycModule } from './modules/kyc/kyc.module';
+import { PlansModule } from './modules/plans/plans.module';
+import { CouponsModule } from './modules/coupons/coupons.module';
+import { RulesModule } from './modules/rules/rules.module';
+import { InstrumentsModule } from './modules/instruments/instruments.module';
+import { WatchlistsModule } from './modules/watchlists/watchlists.module';
+import { PurchasesModule } from './modules/purchases/purchases.module';
+import { AccountsModule } from './modules/accounts/accounts.module';
+import { OrdersModule } from './modules/orders/orders.module';
+import { TradingViewsModule } from './modules/trading-views/trading-views.module';
 import { PayoutsModule } from './modules/payouts/payouts.module';
+import { SuspensionsModule } from './modules/suspensions/suspensions.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { AnnouncementsModule } from './modules/announcements/announcements.module';
+import { HelpModule } from './modules/help/help.module';
+import { SystemModule } from './modules/system/system.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { AdminTeamModule } from './modules/admin-team/admin-team.module';
+import { BootstrapModule } from './modules/bootstrap/bootstrap.module';
+import { RiskEngineModule } from './modules/risk-engine/risk-engine.module';
+import { AuditInterceptor } from './common/audit.interceptor';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    PrismaModule,
-    RedisModule,
-    MailerModule,
-    OtpModule,
-    UsersModule,
-    AuthModule,
-    TickGatewayModule,
-    TradingModule,
-    PayoutsModule,
+    PrismaModule, RedisModule, MailerModule, OtpModule,
+    AuthModule, UsersModule, AdminAuthModule, AdminTeamModule,
+    KycModule, PlansModule, CouponsModule, RulesModule,
+    InstrumentsModule, WatchlistsModule,
+    PurchasesModule, AccountsModule,
+    TickGatewayModule, RiskEngineModule, OrdersModule, TradingViewsModule,
+    PayoutsModule, SuspensionsModule,
+    NotificationsModule, AnnouncementsModule, HelpModule,
+    SystemModule, AuditModule,
+    BootstrapModule,
+  ],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })
 export class AppModule {}
